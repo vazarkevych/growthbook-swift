@@ -55,11 +55,6 @@ class FeaturesViewModel {
     }
     
     
-    private struct CachedFeaturesEnvelope: Codable {
-        let features: Features
-        let cachedAt: TimeInterval
-    }
-
     private func isCacheExpired() -> Bool {
         if expiresAt == nil,
            let data = manager.getContent(fileName: Constants.featureCache),
@@ -79,7 +74,9 @@ class FeaturesViewModel {
         }
     }
 
-    private func refreshExpiresAt() {
+    /// Restarts the cache TTL without new data, as after a 304: rewrites the cached features
+    /// with a fresh `cachedAt`, so the renewal also survives a restart.
+    private func renewCacheTTL() {
         guard let data = manager.getContent(fileName: Constants.featureCache) else { return }
         let features: Features
         if let envelope = try? JSONDecoder().decode(CachedFeaturesEnvelope.self, from: data) {
@@ -301,7 +298,7 @@ class FeaturesViewModel {
                 self.prepareFeaturesData(data: data)
             case .failure(let error):
                 if (error as NSError).code == 304 {
-                    self.refreshExpiresAt()
+                    self.renewCacheTTL()
                     let cachedError = self.fetchCachedFeatures(isRemote: true)
                     self.delegate?.featuresUpdateIsComplete(error: cachedError, isRemote: true)
                     return
